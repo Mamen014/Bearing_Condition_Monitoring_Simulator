@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+data/
+/main_features.py
+/main_health.py
