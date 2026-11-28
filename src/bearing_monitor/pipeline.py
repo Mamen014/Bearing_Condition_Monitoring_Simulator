@@ -240,7 +240,8 @@ def run_pipeline(
     skipped_count = 0
 
     for path in paths:
-        if path.name in processed_sources:
+        source_name = path.relative_to(input_dir).as_posix()
+        if source_name in processed_sources:
             skipped_count += 1
             continue
 
@@ -272,7 +273,7 @@ def run_pipeline(
             feature_row = {
                 "measurement_index": next_index,
                 "timestamp": measurement.timestamp or "",
-                "source_file": path.name,
+                "source_file": source_name,
                 "asset_id": asset_id,
                 "dataset_set": dataset_set,
                 "bearing_id": bearing_id,
@@ -298,7 +299,7 @@ def run_pipeline(
 
             LOGGER.info(
                 "Processed %s | set=%d | channel=%d | RMS=%.6g | peak=%.6g",
-                path.name,
+                source_name,
                 dataset_set,
                 channel_index + 1,
                 features["signal_rms"],
@@ -309,9 +310,9 @@ def run_pipeline(
             _append_csv_row(
                 rejected_path,
                 ["source_file", "error"],
-                {"source_file": path.name, "error": str(exc)},
+                {"source_file": source_name, "error": str(exc)},
             )
-            LOGGER.warning("Rejected %s: %s", path.name, exc)
+            LOGGER.warning("Rejected %s: %s", source_name, exc)
 
         if replay_delay_s:
             time.sleep(replay_delay_s)
