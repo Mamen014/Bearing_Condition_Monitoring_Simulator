@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from math import ceil
 from pathlib import Path
 import sys
@@ -14,7 +15,18 @@ from streamlit_autorefresh import st_autorefresh
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-RUNTIME = ROOT / "runtime"
+runtime_parser = argparse.ArgumentParser(add_help=False)
+runtime_parser.add_argument(
+    "--runtime-dir",
+    type=Path,
+    default=ROOT / "runtime",
+    help="Runtime output directory used by scripts/run_pipeline.py.",
+)
+runtime_args, _ = runtime_parser.parse_known_args(sys.argv[1:])
+RUNTIME = runtime_args.runtime_dir
+if not RUNTIME.is_absolute():
+    RUNTIME = ROOT / RUNTIME
+RUNTIME = RUNTIME.resolve()
 FEATURE_FILE = RUNTIME / "features.csv"
 MAX_WAVEFORM_POINTS = 2_000
 MAX_TREND_POINTS = 1_000
@@ -107,6 +119,13 @@ if missing:
         "The runtime output uses an older format. Stop the ETL process, then run "
         "the pipeline once with --reset to create the new snapshot format."
     )
+    st.stop()
+
+features = features.dropna(
+    subset=["measurement_index", "source_file", "signal_rms", "waveform_file", "spectrum_file"]
+)
+if features.empty:
+    st.info("Waiting for a complete measurement record.")
     st.stop()
 
 features = features.sort_values("measurement_index").reset_index(drop=True)
