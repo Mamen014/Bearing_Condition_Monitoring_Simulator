@@ -40,7 +40,7 @@ def discover_measurements(input_dir: Path) -> list[Path]:
     supported = {".txt", ".dat", ".csv"}
     paths = [
         path
-        for path in input_dir.iterdir()
+        for path in input_dir.rglob("*")
         if path.is_file()
         and not path.name.startswith(".")
         and (
