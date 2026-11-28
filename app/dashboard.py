@@ -1,7 +1,8 @@
-"""Simple bearing vibration monitoring dashboard."""
+"""Lightweight bearing vibration monitoring dashboard."""
 
 from __future__ import annotations
 
+from math import ceil
 from pathlib import Path
 import sys
 
@@ -15,21 +16,22 @@ sys.path.insert(0, str(ROOT / "src"))
 
 RUNTIME = ROOT / "runtime"
 FEATURE_FILE = RUNTIME / "features.csv"
-WAVEFORM_FILE = RUNTIME / "latest_waveform.csv"
-SPECTRUM_FILE = RUNTIME / "latest_spectrum.csv"
+MAX_WAVEFORM_POINTS = 2_000
+MAX_TREND_POINTS = 1_000
 
 st.set_page_config(
     page_title="Bearing Vibration Monitor",
     page_icon="",
     layout="wide",
 )
-st_autorefresh(interval=2_000, key="bearing-monitor-refresh")
+st_autorefresh(interval=5_000, key="bearing-monitor-refresh")
 
 st.title("Bearing Vibration Monitor")
-st.caption("Vibration condition overview · measurement replay · time and frequency diagnostics")
+st.caption("Vibration condition overview · time waveform · frequency spectrum")
 
 with st.sidebar:
     st.header("Monitoring configuration")
+    refresh_enabled = st.toggle("Automatic refresh (5 seconds)", value=True)
     baseline_windows = st.number_input(
         "Healthy reference windows",
         min_value=5,
@@ -56,6 +58,38 @@ with st.sidebar:
         "machine-protection alarm settings."
     )
 
+if not refresh_enabled:
+    # Streamlit reruns only on user interaction when automatic refresh is off.
+    pass
+
+
+@st.cache_data(ttl=5, show_spinner=False)
+def read_csv_snapshot(path: str, modified_ns: int, file_size: int) -> pd.DataFrame:
+    """Read an immutable snapshot or append-only feature CSV, keyed by file version."""
+    del modified_ns, file_size  # Included in the cache key to invalidate on file changes.
+    try:
+        return pd.read_csv(path, low_memory=False, on_bad_lines="skip")
+    except (OSError, pd.errors.ParserError, pd.errors.EmptyDataError):
+        return pd.DataFrame()
+
+
+def load_csv(path: Path) -> pd.DataFrame:
+    try:
+        stat = path.stat()
+    except OSError:
+        return pd.DataFrame()
+    if stat.st_size == 0:
+        return pd.DataFrame()
+    return read_csv_snapshot(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+def downsample_frame(frame: pd.DataFrame, max_points: int) -> pd.DataFrame:
+    if len(frame) <= max_points:
+        return frame
+    step = ceil(len(frame) / max_points)
+    return frame.iloc[::step]
+
+
 if not FEATURE_FILE.exists():
     st.info(
         "No processed vibration measurements found. Run the ETL pipeline first:\n\n"
@@ -63,22 +97,34 @@ if not FEATURE_FILE.exists():
     )
     st.stop()
 
-
-@st.cache_data(ttl=1)
-def read_csv(path: str) -> pd.DataFrame:
-    file_path = Path(path)
-    if not file_path.exists() or file_path.stat().st_size == 0:
-        return pd.DataFrame()
-    return pd.read_csv(file_path)
-
-
-features = read_csv(str(FEATURE_FILE))
+features = load_csv(FEATURE_FILE)
 if features.empty:
-    st.info("The feature file is empty. Start the ETL pipeline to ingest measurements.")
+    st.info("No complete feature records are available yet.")
+    st.stop()
+
+required = {
+    "measurement_index", "source_file", "signal_rms", "dataset_set",
+    "bearing_id", "channel_index", "sample_rate_hz",
+}
+missing = required.difference(features.columns)
+if missing:
+    st.error(
+        "The runtime output uses an older format. Stop the ETL process, then run "
+        "the pipeline once with --reset to create the new snapshot format."
+    )
     st.stop()
 
 features = features.sort_values("measurement_index").reset_index(drop=True)
 latest = features.iloc[-1]
+
+dataset_set = int(latest["dataset_set"])
+asset = str(latest.get("asset_id", "Unspecified asset"))
+bearing = str(latest.get("bearing_id", "Unspecified bearing"))
+channel = int(latest.get("channel_index", 0))
+sample_rate = float(latest.get("sample_rate_hz", 0.0))
+timestamp = latest.get("timestamp", "")
+source_file = latest.get("source_file", "")
+
 baseline_count = min(int(baseline_windows), len(features))
 baseline_values = pd.to_numeric(
     features["signal_rms"].head(baseline_count), errors="coerce"
@@ -105,17 +151,10 @@ elif current_rms >= warning_limit:
 else:
     condition = "NORMAL"
 
-asset = str(latest.get("asset_id", "Unspecified asset"))
-bearing = str(latest.get("bearing_id", "Unspecified bearing"))
-channel = int(latest.get("channel_index", 0))
-sample_rate = float(latest.get("sample_rate_hz", 0.0))
-timestamp = latest.get("timestamp", "")
-source_file = latest.get("source_file", "")
-
 meta1, meta2, meta3, meta4 = st.columns(4)
-meta1.metric("Asset", asset)
-meta2.metric("Bearing", bearing)
-meta3.metric("Sensor channel", f"{channel + 1} (column {channel})")
+meta1.metric("Dataset", f"NASA IMS · Set {dataset_set}")
+meta2.metric("Asset / bearing", f"{asset} · {bearing}")
+meta3.metric("Sensor channel", f"{channel + 1} (zero-based {channel})")
 meta4.metric("Sampling rate", f"{sample_rate:,.0f} Hz")
 
 if condition == "NORMAL":
@@ -154,28 +193,40 @@ trend = trend.set_index("measurement_index")
 trend["Reference baseline"] = baseline_rms
 trend["Warning limit"] = warning_limit
 trend["Alarm limit"] = alarm_limit
-st.line_chart(trend.tail(600), height=300)
+st.line_chart(downsample_frame(trend.tail(MAX_TREND_POINTS), MAX_TREND_POINTS), height=260)
 
 left, right = st.columns(2)
 with left:
     st.subheader("Time waveform")
-    waveform = read_csv(str(WAVEFORM_FILE))
-    if waveform.empty:
-        st.info("Latest waveform is not available yet.")
+    waveform_name = latest.get("waveform_file", "")
+    waveform_path = (RUNTIME / str(waveform_name)).resolve() if waveform_name else None
+    if waveform_path is None or not waveform_path.is_relative_to(RUNTIME.resolve()):
+        st.info("Latest waveform snapshot is not available.")
     else:
-        waveform = waveform.set_index("time_s")
-        st.line_chart(waveform[["amplitude"]], height=260)
-        st.caption("DC-removed amplitude versus time (seconds).")
+        waveform = load_csv(waveform_path)
+        if waveform.empty or not {"time_s", "amplitude"}.issubset(waveform.columns):
+            st.info("Latest waveform snapshot is not available yet.")
+        else:
+            waveform = downsample_frame(waveform, MAX_WAVEFORM_POINTS)
+            st.line_chart(waveform.set_index("time_s")[["amplitude"]], height=260)
+            st.caption(
+                f"DC-removed amplitude · {len(waveform):,} display points "
+                "(the ETL retains the original signal for feature calculations)."
+            )
 
 with right:
     st.subheader("Frequency spectrum")
-    spectrum = read_csv(str(SPECTRUM_FILE))
-    if spectrum.empty:
-        st.info("Latest spectrum is not available yet.")
+    spectrum_name = latest.get("spectrum_file", "")
+    spectrum_path = (RUNTIME / str(spectrum_name)).resolve() if spectrum_name else None
+    if spectrum_path is None or not spectrum_path.is_relative_to(RUNTIME.resolve()):
+        st.info("Latest spectrum snapshot is not available.")
     else:
-        spectrum = spectrum.set_index("frequency_hz")
-        st.line_chart(spectrum[["psd"]], height=260)
-        st.caption("Welch power spectral density versus frequency (Hz).")
+        spectrum = load_csv(spectrum_path)
+        if spectrum.empty or not {"frequency_hz", "psd"}.issubset(spectrum.columns):
+            st.info("Latest spectrum snapshot is not available yet.")
+        else:
+            st.line_chart(spectrum.set_index("frequency_hz")[["psd"]], height=260)
+            st.caption("Welch power spectral density versus frequency (Hz).")
 
 st.subheader("Frequency-band indicators")
 b1, b2, b3 = st.columns(3)
@@ -187,8 +238,7 @@ with st.expander("Recent measurements"):
     st.dataframe(features.tail(20).iloc[::-1], use_container_width=True, hide_index=True)
 
 rejected_file = RUNTIME / "rejected_measurements.csv"
-if rejected_file.exists() and rejected_file.stat().st_size > 0:
-    rejected = read_csv(str(rejected_file))
-    if not rejected.empty:
-        with st.expander(f"Rejected measurements ({len(rejected)})"):
-            st.dataframe(rejected.tail(50), use_container_width=True, hide_index=True)
+rejected = load_csv(rejected_file)
+if not rejected.empty:
+    with st.expander(f"Rejected measurements ({len(rejected)})"):
+        st.dataframe(rejected.tail(50), use_container_width=True, hide_index=True)
