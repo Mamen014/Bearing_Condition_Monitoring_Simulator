@@ -24,14 +24,14 @@ st.set_page_config(
     page_icon="",
     layout="wide",
 )
-st_autorefresh(interval=5_000, key="bearing-monitor-refresh")
-
 st.title("Bearing Vibration Monitor")
 st.caption("Vibration condition overview · time waveform · frequency spectrum")
 
 with st.sidebar:
     st.header("Monitoring configuration")
     refresh_enabled = st.toggle("Automatic refresh (5 seconds)", value=True)
+    if refresh_enabled:
+        st_autorefresh(interval=5_000, key="bearing-monitor-refresh")
     baseline_windows = st.number_input(
         "Healthy reference windows",
         min_value=5,
@@ -57,11 +57,6 @@ with st.sidebar:
         "Relative demonstration limits only. They are not ISO, OEM or "
         "machine-protection alarm settings."
     )
-
-if not refresh_enabled:
-    # Streamlit reruns only on user interaction when automatic refresh is off.
-    pass
-
 
 @st.cache_data(ttl=5, show_spinner=False)
 def read_csv_snapshot(path: str, modified_ns: int, file_size: int) -> pd.DataFrame:
