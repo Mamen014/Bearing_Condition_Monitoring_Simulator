@@ -28,7 +28,7 @@ def generate_demo_data(
         raise ValueError("target_channel must refer to a valid channel.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    for old_file in output_dir.glob("*.demo"):
+    for old_file in output_dir.glob("*.txt"):
         old_file.unlink()
 
     rng = np.random.default_rng(seed)
@@ -56,7 +56,7 @@ def generate_demo_data(
 
         matrix[:, target_channel] = signal
         timestamp = (start + timedelta(seconds=index)).strftime("%Y.%m.%d.%H.%M.%S")
-        np.savetxt(output_dir / f"{timestamp}.demo", matrix, fmt="%.8f")
+        np.savetxt(output_dir / f"{timestamp}.txt", matrix, fmt="%.8f")
 
     return count
 
