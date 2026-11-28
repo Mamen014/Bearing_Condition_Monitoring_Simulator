@@ -288,7 +288,7 @@ def run_pipeline(
             _append_csv_row(feature_path, FEATURE_FIELDS, feature_row)
 
             measurement_index = next_index
-            processed_sources.add(path.name)
+            processed_sources.add(source_name)
             processed_count += 1
 
             # Cleanup is deliberately best-effort and never changes the
