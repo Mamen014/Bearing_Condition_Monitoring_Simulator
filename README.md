@@ -1,43 +1,66 @@
 # Bearing Vibration Monitoring
 
-A small, explainable vibration-monitoring application built around an ETL pipeline. The first implementation replays vibration measurement files, validates each signal window, extracts time- and frequency-domain indicators, stores the results, and presents them in a Streamlit monitoring screen.
+An explainable vibration-monitoring application built around a measurement ETL pipeline. It reads NASA IMS snapshots, validates sensor channels, calculates vibration indicators, stores measurement history and presents a lightweight Streamlit monitoring screen.
 
 This is a condition-monitoring foundation, not an RUL model or a certified machine-protection instrument.
 
 ## First release scope
 
 - Read one vibration measurement window per file.
+- Discover files recursively, including timestamp-named NASA IMS files nested in the original archive layout.
 - Support numeric ASCII/text files and numeric comma-separated files.
 - Treat rows as samples and columns as sensor channels.
-- Select a channel, sampling frequency, asset and bearing from the command line.
-- Validate channel availability, sample count and finite numeric values.
+- Detect the NASA IMS experiment layout and map bearing/sensor selections to the correct channel.
+- Validate channel count, channel index, sample count and finite numeric values.
 - Calculate RMS, peak, peak-to-peak, crest factor, kurtosis, frequency-band RMS and dominant frequency.
-- Persist feature history plus the latest waveform and power spectrum.
+- Persist feature history and immutable, per-measurement waveform/spectrum snapshots.
 - Replay files sequentially to simulate incoming measurements.
-- Display current indicators, vibration trends, waveform and spectrum.
+- Display condition status, indicators, RMS trends, time waveform and spectrum.
 
-The NASA IMS dataset is not included in this repository. You can use the optional synthetic-data generator to exercise the pipeline, or put an extracted IMS dataset under `data/IMS/1st_test/` and configure a compatible input directory.
+The NASA IMS dataset is not included in this repository.
+
+## NASA IMS experiment layouts
+
+The official NASA IMS readme describes three experiments. Each measurement contains 20,480 samples and the stated sampling rate is 20 kHz. Set 1 has two accelerometer channels per bearing; sets 2 and 3 have one channel per bearing. The original set-3 archive uses a nested folder named \`3rd_test/4th_test/txt\`; \`4th_test\` is not a separate fourth experiment.
+
+| Experiment | Typical archive folder | Channels | Bearing channel mapping |
+|---|---|---:|---|
+| Set 1 | \`1st_test\` | 8 | B1: CH1–2, B2: CH3–4, B3: CH5–6, B4: CH7–8 |
+| Set 2 | \`2nd_test\` | 4 | B1: CH1, B2: CH2, B3: CH3, B4: CH4 |
+| Set 3 | \`3rd_test/4th_test/txt\` | 4 | B1: CH1, B2: CH2, B3: CH3, B4: CH4 |
+
+Channel numbers shown above are one-based. The CLI accepts zero-based channel indices internally.
+
+The dataset's documented end-of-test failures differ:
+- Set 1: Bearing 3 inner-race defect and Bearing 4 rolling-element defect.
+- Set 2: Bearing 1 outer-race failure.
+- Set 3: Bearing 3 outer-race failure.
+
+The profile defaults to Bearing 3, Sensor 1. For Set 2, select Bearing 1 to follow the documented failing bearing. See the dataset source and experiment README before using the experiment as a failure label.
 
 ## ETL flow
 
-    Measurement files
+    Measurement files (including nested archive folders)
           |
           v
-    Extract: read one file and select one sensor channel
+    Extract: discover, read one file, validate matrix/channel
           |
           v
-    Transform: validate signal and calculate indicators
+    Transform: calculate time- and frequency-domain indicators
           |
           v
-    Load: runtime/features.csv
-          +-- runtime/latest_waveform.csv
-          +-- runtime/latest_spectrum.csv
-          +-- runtime/rejected_measurements.csv
+    Load:
+      runtime/features.csv                  append-only measurement history
+      runtime/waveforms/waveform_*.csv      immutable waveform snapshots
+      runtime/spectra/spectrum_*.csv        immutable PSD snapshots
+      runtime/rejected_measurements.csv     invalid measurement records
           |
           v
     Streamlit bearing monitor
 
-Each input file represents one measurement window. The NASA IMS 1st_test files are commonly used as one-second windows sampled at 20 kHz. The defaults therefore select channel index 4 (the fifth column), use 20,000 Hz, and label the monitored location Bearing 3. Change these settings for other datasets or sensors.
+A file is counted as processed only after its immutable waveform/spectrum snapshots and its feature row have been written. The dashboard never requires the ETL to replace a shared "latest" chart file. The last 64 snapshots are retained on a best-effort basis so the dashboard can safely read a recent measurement while replay continues.
+
+Each feature row stores paths to its waveform and spectrum snapshots. This also prevents an older page refresh from reading a chart file while the ETL overwrites it.
 
 ## Calculated indicators
 
@@ -51,96 +74,109 @@ Each input file represents one measurement window. The NASA IMS 1st_test files a
 | Low/mid/high-band RMS | RMS contribution estimated by integrating Welch PSD over configured frequency bands |
 | Dominant frequency | Frequency with the largest non-DC Welch PSD value |
 
-Band definitions in this first release are 10–500 Hz, 500–2,000 Hz and 2,000 Hz to the smaller of 10,000 Hz or Nyquist frequency. Bands are a configurable starting point, not bearing-fault-frequency diagnoses.
+Band definitions are 10–500 Hz, 500–2,000 Hz and 2,000 Hz to the smaller of 10,000 Hz or Nyquist frequency. These are broad-band indicators, not bearing-fault-frequency diagnoses.
 
-Signal values are reported in the units of the source file. The NASA IMS text files do not provide an engineering-unit calibration in this application. Do not interpret these values as g, mm/s or a standard vibration-severity class without sensor sensitivity, acquisition scaling and suitable machine context.
+Signal values retain the source-file units. Do not interpret values as g, mm/s or a standard vibration-severity class without sensor sensitivity, acquisition scaling and suitable machine context.
 
 ## Local setup
 
 Use Python 3.10 or newer.
 
     python -m venv .venv
-
-Activate the environment, then install dependencies:
-
     pip install -r requirements.txt
 
-### Option A: generate synthetic demonstration data
+### Optional synthetic demonstration
 
-A fresh checkout does not contain proprietary or external measurement data. Generate a reproducible set of eight-channel synthetic measurement windows:
+Generate a reproducible set of clearly labeled synthetic measurements:
 
     python scripts/generate_demo_data.py
 
-The generator creates 100 files under `data/demo/`. Channel index 4 contains an artificial vibration trend that progresses from a stable level to higher RMS and impulsive activity. These readings are synthetic and must never be presented as measurements from a real machine.
-
-Run the pipeline against the generated data:
+Run the synthetic ETL:
 
     python scripts/run_pipeline.py --input-dir data/demo --reset --replay --delay 0.05
 
-### Option B: NASA IMS measurement data
+Synthetic readings are not real machine measurements.
 
-Put the extracted NASA IMS 1st_test files in `data/IMS/1st_test/`. Then run:
+## Run NASA IMS experiment 1
 
-    python scripts/run_pipeline.py --reset --replay --delay 0.2
+For Bearing 3, Sensor 1 (channel 5):
 
-## Run the ETL pipeline
+    python scripts/run_pipeline.py --input-dir data/IMS/1st_test --dataset-set 1 --bearing-number 3 --sensor-slot 1 --output-dir runtime/ims_set1_bearing3_sensor1 --reset --replay --delay 0.2
 
-Process the available files as a batch:
+For Bearing 3, Sensor 2 (channel 6):
 
-    python scripts/run_pipeline.py --input-dir data/demo
+    python scripts/run_pipeline.py --input-dir data/IMS/1st_test --dataset-set 1 --bearing-number 3 --sensor-slot 2 --output-dir runtime/ims_set1_bearing3_sensor2 --reset --replay --delay 0.2
 
-Replay the files sequentially with a 0.2 second delay between measurements:
+## Run NASA IMS experiment 2
 
-    python scripts/run_pipeline.py --input-dir data/demo --replay --delay 0.2
+For Bearing 1, which is the documented failing bearing in Set 2:
 
-Select another input directory or sensor channel:
+    python scripts/run_pipeline.py --input-dir data/IMS/2nd_test --dataset-set 2 --bearing-number 1 --output-dir runtime/ims_set2_bearing1 --reset --replay --delay 0.2
 
-    python scripts/run_pipeline.py --input-dir path/to/measurements --channel-index 0 --sample-rate 25600
+For Bearing 3 instead, change \`--bearing-number 1\` to \`--bearing-number 3\`. The selected one-based channel is the same as the bearing number.
 
-Reset outputs before a clean run:
+## Run NASA IMS experiment 3
 
-    python scripts/run_pipeline.py --input-dir data/demo --reset --replay --delay 0.2
+The original archive is nested. You can pass the inner \`txt\` directory:
 
-The pipeline skips source files already recorded in `features.csv`. Use `--reset` when you want to rebuild the output from the beginning. Invalid files are written to `rejected_measurements.csv` and do not stop processing of later files.
+    python scripts/run_pipeline.py --input-dir data/IMS/3rd_test/4th_test/txt --dataset-set 3 --bearing-number 3 --output-dir runtime/ims_set3_bearing3 --reset --replay --delay 0.2
+
+Or pass the \`3rd_test\` parent directory. File discovery is recursive and finds the nested \`4th_test/txt\` directory automatically:
+
+    python scripts/run_pipeline.py --input-dir data/IMS/3rd_test --dataset-set 3 --bearing-number 3 --output-dir runtime/ims_set3_bearing3 --reset --replay --delay 0.2
+
+The folder named \`4th_test\` inside the original archive is part of experiment 3. NASA documents three test sets, not four.
+
+### Automatic mapping and manual override
+
+The CLI detects set 1, 2 or 3 from the input path. You can also specify the set explicitly with \`--dataset-set 1|2|3\`.
+
+Defaults are Bearing 3, Sensor 1:
+- Set 1 maps Bearing 3, Sensor 1 to channel index 4 (one-based CH5).
+- Set 2/3 map Bearing 3 to channel index 2 (one-based CH3).
+- Set 1 supports \`--sensor-slot 1\` or \`2\`.
+- Set 2/3 have one channel per bearing; only \`--sensor-slot 1\` is valid.
+
+Use \`--channel-index N\` only when intentionally overriding the dataset mapping. The selected channel must exist in that experiment's expected channel layout.
+
+The pipeline checks that the matrix channel count matches the selected experiment. It will reject malformed or mismatched files with a clear reason instead of silently using the wrong sensor.
 
 ## Run the dashboard
 
-Start the pipeline in one terminal. In another terminal, run:
+Run the dashboard against the same output directory selected for the pipeline.
 
-    streamlit run app/dashboard.py
+For example, if ETL uses \`--output-dir runtime/ims_set2_bearing1\`:
 
-The dashboard refreshes automatically and reads the CSV outputs from runtime/.
+    streamlit run app/dashboard.py -- --runtime-dir runtime/ims_set2_bearing1
+
+The dashboard refreshes every five seconds by default. Disable automatic refresh in its sidebar when examining completed history. Feature history is cached against its file version; waveform and spectrum snapshots are immutable, and plots are downsampled for display.
+
+Run the pipeline and dashboard in separate terminals.
+
+## Output isolation
+
+Use a different \`--output-dir\` for each experiment/bearing/sensor configuration. The pipeline checks the configuration recorded in an existing feature file and stops if a different set, bearing, channel, sample rate or asset is mixed into it. This avoids confusing channel-4 data from experiment 1 with channel-3 data from experiment 2.
+
+Use \`--reset\` only when you intend to rebuild that output directory. On Windows, stop the dashboard and close any CSV files in Excel before resetting an output directory.
 
 ## Interpreting the condition panel
 
 The dashboard uses the median RMS of the first configurable number of measurements as a reference baseline. Its default demonstration thresholds are:
-
 - Normal: current RMS below 1.5 times baseline.
 - Warning: current RMS at or above 1.5 times baseline.
 - Alarm: current RMS at or above 2.0 times baseline.
 
-These multipliers are deliberately presented as configurable relative thresholds. They are not ISO 20816 limits, OEM limits, bearing-fault thresholds or safety trips. A real installation requires calibrated sensor data, machine classification, operating-speed/load context and validated alarm limits.
-
-## Output files
-
-| File | Contents |
-|---|---|
-| features.csv | One row per successfully processed measurement window |
-| latest_waveform.csv | DC-removed samples from the latest processed window |
-| latest_spectrum.csv | Welch power spectral density from the latest processed window |
-| rejected_measurements.csv | Input files rejected by the extraction or validation step |
-
-Runtime output and raw measurement data are excluded from Git.
+These multipliers are demonstration settings, not ISO 20816 limits, OEM limits, bearing-fault thresholds or safety trips. A real installation requires calibrated sensor data, machine classification, operating-speed/load context and validated alarm limits.
 
 ## Tests
 
     python -m pytest -q
 
-A GitHub Actions workflow runs the unit tests and compiles the Python modules on pushes to the development branch and pull requests targeting master. The tests cover signal feature calculations, malformed measurements and timestamp extraction.
+GitHub Actions runs unit/integration tests, a synthetic ETL smoke test and Python compilation checks. Tests cover ingestion, nested IMS archive discovery, dataset/channel mapping, feature calculations, persistence and output isolation.
 
 ## Next engineering steps
 
 1. Confirm sensor calibration, mounting position, rotational speed and machine operating conditions.
-2. Add machine-specific bearing geometry and characteristic-frequency markers (FTF, BSF, BPFO and BPFI).
+2. Add bearing geometry and characteristic-frequency markers (FTF, BSF, BPFO and BPFI).
 3. Add alert persistence, baseline governance and multi-sensor/multi-bearing configuration.
-4. Add a statistically grounded anomaly or degradation model only after the measurement and monitoring foundation is validated.
+4. Add a statistically grounded anomaly or degradation model only after measurement and monitoring are validated.
