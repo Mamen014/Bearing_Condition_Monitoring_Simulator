@@ -16,7 +16,7 @@ This is a condition-monitoring foundation, not an RUL model or a certified machi
 - Replay files sequentially to simulate incoming measurements.
 - Display current indicators, vibration trends, waveform and spectrum.
 
-The NASA IMS dataset is not included in this repository. Place the extracted dataset under data/IMS/1st_test/ or provide another compatible input directory.
+The NASA IMS dataset is not included in this repository. You can use the optional synthetic-data generator to exercise the pipeline, or put an extracted IMS dataset under `data/IMS/1st_test/` and configure a compatible input directory.
 
 ## ETL flow
 
@@ -65,17 +65,33 @@ Activate the environment, then install dependencies:
 
     pip install -r requirements.txt
 
-Put the extracted NASA IMS 1st_test files in data/IMS/1st_test/.
+### Option A: generate synthetic demonstration data
+
+A fresh checkout does not contain proprietary or external measurement data. Generate a reproducible set of eight-channel synthetic measurement windows:
+
+    python scripts/generate_demo_data.py
+
+The generator creates 100 files under `data/demo/`. Channel index 4 contains an artificial vibration trend that progresses from a stable level to higher RMS and impulsive activity. These readings are synthetic and must never be presented as measurements from a real machine.
+
+Run the pipeline against the generated data:
+
+    python scripts/run_pipeline.py --input-dir data/demo --reset --replay --delay 0.05
+
+### Option B: NASA IMS measurement data
+
+Put the extracted NASA IMS 1st_test files in `data/IMS/1st_test/`. Then run:
+
+    python scripts/run_pipeline.py --reset --replay --delay 0.2
 
 ## Run the ETL pipeline
 
 Process the available files as a batch:
 
-    python scripts/run_pipeline.py
+    python scripts/run_pipeline.py --input-dir data/demo
 
 Replay the files sequentially with a 0.2 second delay between measurements:
 
-    python scripts/run_pipeline.py --replay --delay 0.2
+    python scripts/run_pipeline.py --input-dir data/demo --replay --delay 0.2
 
 Select another input directory or sensor channel:
 
@@ -83,9 +99,9 @@ Select another input directory or sensor channel:
 
 Reset outputs before a clean run:
 
-    python scripts/run_pipeline.py --reset --replay --delay 0.2
+    python scripts/run_pipeline.py --input-dir data/demo --reset --replay --delay 0.2
 
-The pipeline skips source files already recorded in features.csv. Use --reset when you want to rebuild the output from the beginning. Invalid files are written to rejected_measurements.csv and do not stop processing of later files.
+The pipeline skips source files already recorded in `features.csv`. Use `--reset` when you want to rebuild the output from the beginning. Invalid files are written to `rejected_measurements.csv` and do not stop processing of later files.
 
 ## Run the dashboard
 
@@ -120,7 +136,7 @@ Runtime output and raw measurement data are excluded from Git.
 
     python -m pytest -q
 
-The tests cover signal feature calculations, malformed measurements and timestamp extraction.
+A GitHub Actions workflow runs the unit tests and compiles the Python modules on pushes to the development branch and pull requests targeting master. The tests cover signal feature calculations, malformed measurements and timestamp extraction.
 
 ## Next engineering steps
 
