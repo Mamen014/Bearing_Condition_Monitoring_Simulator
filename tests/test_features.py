@@ -27,6 +27,7 @@ def test_constant_signal_has_zero_ac_rms():
     assert features["signal_rms"] == pytest.approx(0.0)
     assert features["crest_factor"] == pytest.approx(0.0)
     assert np.isnan(features["kurtosis"])
+    assert features["dominant_frequency_hz"] == pytest.approx(0.0)
 
 
 def test_rejects_invalid_sample_rate():
