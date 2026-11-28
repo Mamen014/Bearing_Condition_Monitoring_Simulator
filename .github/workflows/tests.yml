@@ -36,7 +36,7 @@ jobs:
       - name: Run synthetic ETL smoke test
         run: |
           python scripts/generate_demo_data.py --count 5 --sample-count 512 --output-dir data/demo-ci
-          python scripts/run_pipeline.py --input-dir data/demo-ci --reset
+          python scripts/run_pipeline.py --input-dir data/demo-ci --dataset-set 1 --bearing-number 3 --reset
 
       - name: Compile Python modules
         run: python -m compileall -q src app scripts
