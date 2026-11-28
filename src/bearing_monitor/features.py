@@ -62,7 +62,11 @@ def extract_features(
 
     nyquist_hz = sample_rate_hz / 2.0
     high_band_limit = min(10_000.0, nyquist_hz)
-    dominant_index = int(np.argmax(psd[1:]) + 1) if psd.size > 1 else 0
+    dominant_index = (
+        int(np.argmax(psd[1:]) + 1)
+        if psd.size > 1 and rms > np.finfo(float).eps
+        else 0
+    )
     dominant_frequency = float(frequencies[dominant_index]) if dominant_index else 0.0
 
     features = {
