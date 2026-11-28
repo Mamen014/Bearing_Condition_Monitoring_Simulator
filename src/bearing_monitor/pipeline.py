@@ -109,7 +109,17 @@ def _reset_outputs(output_dir: Path, feature_path: Path) -> None:
             ) from exc
 
 
-def _read_processed_sources(path: Path, reset: bool, output_dir: Path) -> tuple[set[str], int]:
+def _read_processed_sources(
+    path: Path,
+    reset: bool,
+    output_dir: Path,
+    *,
+    dataset_set: int,
+    bearing_id: str,
+    channel_index: int,
+    sample_rate_hz: float,
+    asset_id: str,
+) -> tuple[set[str], int]:
     if reset:
         _reset_outputs(output_dir, path)
         return set(), 0
@@ -127,6 +137,23 @@ def _read_processed_sources(path: Path, reset: bool, output_dir: Path) -> tuple[
         processed: set[str] = set()
         highest_index = 0
         for row in reader:
+            expected = {
+                "dataset_set": str(dataset_set),
+                "bearing_id": bearing_id,
+                "channel_index": str(channel_index),
+                "sample_rate_hz": str(sample_rate_hz),
+                "asset_id": asset_id,
+            }
+            mismatched = [
+                key for key, value in expected.items()
+                if row.get(key) != value
+            ]
+            if mismatched:
+                raise RuntimeError(
+                    f"{path} contains measurements from a different configuration "
+                    f"({', '.join(mismatched)}). Use a separate --output-dir for "
+                    "each dataset/bearing configuration or rerun with --reset."
+                )
             if row.get("source_file"):
                 processed.add(row["source_file"])
             try:
@@ -195,7 +222,14 @@ def run_pipeline(
     feature_path = output_dir / "features.csv"
     rejected_path = output_dir / "rejected_measurements.csv"
     processed_sources, measurement_index = _read_processed_sources(
-        feature_path, reset, output_dir
+        feature_path,
+        reset,
+        output_dir,
+        dataset_set=dataset_set,
+        bearing_id=bearing_id,
+        channel_index=channel_index,
+        sample_rate_hz=sample_rate_hz,
+        asset_id=asset_id,
     )
     paths = discover_measurements(input_dir)
     if max_files is not None:
