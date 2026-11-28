@@ -82,12 +82,25 @@ def _load_numeric_matrix(path: Path) -> np.ndarray:
     return matrix
 
 
-def load_measurement(path: Path, channel_index: int = 4) -> Measurement:
-    """Load one file and select a zero-based sensor column."""
+def load_measurement(
+    path: Path,
+    channel_index: int = 4,
+    expected_channels: int | None = None,
+) -> Measurement:
+    """Load one file and select a zero-based sensor column.
+
+    expected_channels can be set from the selected NASA IMS experiment profile
+    to catch a wrong experiment folder or inconsistent measurement layout.
+    """
     if channel_index < 0:
         raise ValueError("channel_index must be zero or greater.")
 
     matrix = _load_numeric_matrix(path)
+    if expected_channels is not None and matrix.shape[1] != expected_channels:
+        raise ValueError(
+            f"{path.name} contains {matrix.shape[1]} channel(s); "
+            f"dataset set expects {expected_channels}."
+        )
     if channel_index >= matrix.shape[1]:
         raise ValueError(
             f"{path.name} contains {matrix.shape[1]} channel(s); "
