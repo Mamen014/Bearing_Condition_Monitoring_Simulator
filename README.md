@@ -1,237 +1,130 @@
-# IMS Bearing Predictive Maintenance – Streaming Health Monitoring System
+# Bearing Vibration Monitoring
 
-## Overview
+A small, explainable vibration-monitoring application built around an ETL pipeline. The first implementation replays vibration measurement files, validates each signal window, extracts time- and frequency-domain indicators, stores the results, and presents them in a Streamlit monitoring screen.
 
-This repository implements a **streaming predictive maintenance (PdM) system** using the NASA IMS bearing dataset.
-The system simulates real-time vibration monitoring, extracts meaningful condition indicators, computes anomaly scores, and aggregates them into a **Composite Health Index (CHI)** to support **early warning, condition assessment, and maintenance decision-making**.
+This is a condition-monitoring foundation, not an RUL model or a certified machine-protection instrument.
 
-The design emphasizes:
+## First release scope
 
-* Engineering interpretability
-* Streaming behavior (online monitoring)
-* Clear separation between **signal processing**, **health modeling**, and **decision logic**
+- Read one vibration measurement window per file.
+- Support numeric ASCII/text files and numeric comma-separated files.
+- Treat rows as samples and columns as sensor channels.
+- Select a channel, sampling frequency, asset and bearing from the command line.
+- Validate channel availability, sample count and finite numeric values.
+- Calculate RMS, peak, peak-to-peak, crest factor, kurtosis, frequency-band RMS and dominant frequency.
+- Persist feature history plus the latest waveform and power spectrum.
+- Replay files sequentially to simulate incoming measurements.
+- Display current indicators, vibration trends, waveform and spectrum.
 
-This is **not a black-box ML model**, but a physics-informed, statistically grounded condition monitoring pipeline.
+The NASA IMS dataset is not included in this repository. Place the extracted dataset under data/IMS/1st_test/ or provide another compatible input directory.
 
+## ETL flow
 
-## Dataset Description
+    Measurement files
+          |
+          v
+    Extract: read one file and select one sensor channel
+          |
+          v
+    Transform: validate signal and calculate indicators
+          |
+          v
+    Load: runtime/features.csv
+          +-- runtime/latest_waveform.csv
+          +-- runtime/latest_spectrum.csv
+          +-- runtime/rejected_measurements.csv
+          |
+          v
+    Streamlit bearing monitor
 
-**Dataset:** NASA IMS Bearing Dataset (https://data.nasa.gov/dataset/ims-bearings)
-**Path:** `data/IMS/1st_test/`
+Each input file represents one measurement window. The NASA IMS 1st_test files are commonly used as one-second windows sampled at 20 kHz. The defaults therefore select channel index 4 (the fifth column), use 20,000 Hz, and label the monitored location Bearing 3. Change these settings for other datasets or sensors.
 
-* 2156 files (ASCII format)
-* Each file represents **1 second of vibration data**
-* Sampling frequency: **20 kHz**
-* 8 channels per file (multiple bearings & sensor directions)
-* This implementation focuses on:
+## Calculated indicators
 
-  * **Bearing 3**
-  * **Channel index 4** (0-based)
+| Indicator | Interpretation |
+|---|---|
+| Signal RMS | Overall vibration amplitude after removing the signal mean |
+| Peak | Largest absolute amplitude |
+| Peak-to-peak | Difference between maximum and minimum amplitude |
+| Crest factor | Peak divided by RMS; highlights impulsive peaks |
+| Kurtosis | Fourth standardized moment; helps identify impulsive signal content |
+| Low/mid/high-band RMS | RMS contribution estimated by integrating Welch PSD over configured frequency bands |
+| Dominant frequency | Frequency with the largest non-DC Welch PSD value |
 
+Band definitions in this first release are 10–500 Hz, 500–2,000 Hz and 2,000 Hz to the smaller of 10,000 Hz or Nyquist frequency. Bands are a configurable starting point, not bearing-fault-frequency diagnoses.
 
-## System Architecture
+Signal values are reported in the units of the source file. The NASA IMS text files do not provide an engineering-unit calibration in this application. Do not interpret these values as g, mm/s or a standard vibration-severity class without sensor sensitivity, acquisition scaling and suitable machine context.
 
-```
-data/IMS/1st_test/        # Raw vibration files (1 sec per file)
-│
-simulator/
- └─ stream_source.py     # Streams files sequentially (real-time simulation)
-│
-features/
- └─ feature_extractor.py # Time & frequency domain feature extraction
-│
-models/
- └─ health_model.py      # Baseline stats, anomaly scoring, CHI, EWMA, slope
-│
-rules/
- └─ rules_engine.py      # Health state & action logic
-│
-runtime/
- ├─ features.csv         # Extracted features (streamed)
- ├─ decision_log.csv     # Health index, state, action
-│
-main.py                  # Streaming PdM engine
-dashboard.py             # Streamlit visualization
-config.py                # Central configuration
-```
+## Local setup
 
+Use Python 3.10 or newer.
 
-## Processing Pipeline (Conceptual Flow)
+    python -m venv .venv
 
-### 1. Streaming Simulation
+Activate the environment, then install dependencies:
 
-Raw vibration files are streamed sequentially to mimic online sensor data:
+    pip install -r requirements.txt
 
-```
-File → Signal → Feature Extraction → Health Evaluation → Decision
-```
+Put the extracted NASA IMS 1st_test files in data/IMS/1st_test/.
 
-This mirrors real industrial condition monitoring systems.
+## Run the ETL pipeline
 
----
+Process the available files as a batch:
 
-### 2. Feature Extraction (Condition Indicators)
+    python scripts/run_pipeline.py
 
-Extracted **per 1-second signal window**:
+Replay the files sequentially with a 0.2 second delay between measurements:
 
-#### Time-Domain Features
+    python scripts/run_pipeline.py --replay --delay 0.2
 
-| Feature      | Meaning                  | Why it matters          |
-| ------------ | ------------------------ | ----------------------- |
-| RMS          | Overall vibration energy | Increases with wear     |
-| Peak         | Maximum amplitude        | Captures extreme events |
-| Crest Factor | Peak / RMS               | Sensitive to impacts    |
-| Kurtosis     | Impulsiveness            | Early fault indicator   |
+Select another input directory or sensor channel:
 
-#### Frequency-Domain Features
+    python scripts/run_pipeline.py --input-dir path/to/measurements --channel-index 0 --sample-rate 25600
 
-| Feature          | Meaning                   | Why it matters           |
-| ---------------- | ------------------------- | ------------------------ |
-| Low-band energy  | Structural vibration      | Load & imbalance         |
-| High-band energy | Bearing fault frequencies | Surface damage & pitting |
+Reset outputs before a clean run:
 
-These features are **well-established in vibration diagnostics literature**.
+    python scripts/run_pipeline.py --reset --replay --delay 0.2
 
+The pipeline skips source files already recorded in features.csv. Use --reset when you want to rebuild the output from the beginning. Invalid files are written to rejected_measurements.csv and do not stop processing of later files.
 
-### 3. Baseline Modeling (Healthy Reference)
+## Run the dashboard
 
-A **statistical baseline** is built from a known healthy operating window:
+Start the pipeline in one terminal. In another terminal, run:
 
-```python
-BASELINE_START = 250
-BASELINE_END   = 1200
-```
+    streamlit run app/dashboard.py
 
-Why not from sample 0?
+The dashboard refreshes automatically and reads the CSV outputs from runtime/.
 
-* Early startup data often contains:
+## Interpreting the condition panel
 
-  * Transients
-  * Sensor settling
-  * Non-representative behavior
+The dashboard uses the median RMS of the first configurable number of measurements as a reference baseline. Its default demonstration thresholds are:
 
-Baseline uses **mean & standard deviation** per feature.
+- Normal: current RMS below 1.5 times baseline.
+- Warning: current RMS at or above 1.5 times baseline.
+- Alarm: current RMS at or above 2.0 times baseline.
 
+These multipliers are deliberately presented as configurable relative thresholds. They are not ISO 20816 limits, OEM limits, bearing-fault thresholds or safety trips. A real installation requires calibrated sensor data, machine classification, operating-speed/load context and validated alarm limits.
 
-### 4. Anomaly Scoring
+## Output files
 
-Each feature is converted into a **z-score**:
+| File | Contents |
+|---|---|
+| features.csv | One row per successfully processed measurement window |
+| latest_waveform.csv | DC-removed samples from the latest processed window |
+| latest_spectrum.csv | Welch power spectral density from the latest processed window |
+| rejected_measurements.csv | Input files rejected by the extraction or validation step |
 
-```
-z = (current_value − baseline_mean) / baseline_std
-```
+Runtime output and raw measurement data are excluded from Git.
 
-This answers:
+## Tests
 
-> *How abnormal is the current behavior compared to healthy conditions?*
+    python -m pytest -q
 
+The tests cover signal feature calculations, malformed measurements and timestamp extraction.
 
-### 5. Composite Health Index (CHI)
+## Next engineering steps
 
-Individual anomaly scores are combined into a **single health metric**:
-
-```
-CHI = Σ (weightᵢ × |zᵢ|)
-```
-
-* Weights reflect engineering importance
-* Produces a **dimensionless health severity index**
-* Enables simple threshold-based decisions
-
-
-### 6. Smoothing & Trend Detection
-
-#### EWMA (Exponentially Weighted Moving Average)
-
-* Reduces noise
-* Preserves degradation trend
-
-#### Rolling Slope
-
-* Detects **rate of degradation**
-* Distinguishes stable vs accelerating failure
-
----
-
-### 7. Health State & Engineering Action
-
-Decision rules:
-
-| State         | Condition             | Action                |
-| ------------- | --------------------- | --------------------- |
-| NORMAL        | Low CHI               | No action             |
-| EARLY_WARNING | CHI rising            | Increase inspection   |
-| WARNING       | Sustained abnormality | Plan replacement      |
-| CRITICAL      | Severe degradation    | Immediate maintenance |
-
-This aligns with **maintenance engineering practices**, not ML probabilities.
-
-
-## Visualization Dashboard
-
-Built using **Streamlit** with auto-refresh:
-
-### Dashboard Sections
-
-* Sensor feature trends (time & frequency domain)
-* Composite Health Index & EWMA
-* Degradation slope
-* Current bearing state
-* Recommended maintenance action
-
-The dashboard behaves like a **live monitoring system**, even though the data is historical.
-
-
-## Design Philosophy
-
-### Why not end-to-end ML?
-
-* PdM systems must be:
-
-  * Explainable
-  * Auditable
-  * Trusted by engineers
-* This approach allows:
-
-  * Clear reasoning
-  * Easy tuning
-  * Domain validation
-
-### Why streaming instead of batch?
-
-Because **failures evolve over time**, and early warning only makes sense online.
-
-
-## How to Run
-
-```bash
-# 1. Start the PdM engine
-python main.py
-
-# 2. In another terminal, start the dashboard
-streamlit run dashboard.py
-```
-
-## Intended Use
-
-This project is suitable for:
-
-* PdM proof-of-concept
-* Engineering demonstrations
-* Teaching condition monitoring fundamentals
-* Foundation for RUL or ML extension
-
-## Future Extensions
-
-* Remaining Useful Life (RUL) estimation
-* Adaptive baselines
-* Multi-bearing support
-* Alert persistence & notifications
-* ML-based anomaly detection
-
-
-## Final Note
-
-This system intentionally prioritizes **engineering validity over algorithmic complexity**.
-
-It reflects how **real industrial predictive maintenance systems are designed and justified**, not just how models are trained.
+1. Confirm sensor calibration, mounting position, rotational speed and machine operating conditions.
+2. Add machine-specific bearing geometry and characteristic-frequency markers (FTF, BSF, BPFO and BPFI).
+3. Add alert persistence, baseline governance and multi-sensor/multi-bearing configuration.
+4. Add a statistically grounded anomaly or degradation model only after the measurement and monitoring foundation is validated.

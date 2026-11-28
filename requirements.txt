@@ -1,7 +1,6 @@
-numpy
-pandas
-scipy
-scikit-learn
-matplotlib
-streamlit
-streamlit-autorefresh
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+streamlit>=1.32
+streamlit-autorefresh>=1.0
+pytest>=8.0

@@ -1,6 +1,9 @@
-venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+.DS_Store
 data/
-/main_features.py
-/main_health.py
+runtime/
