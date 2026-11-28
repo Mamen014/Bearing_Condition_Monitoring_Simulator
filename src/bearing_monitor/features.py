@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy.signal import welch
 from scipy.stats import kurtosis
 
@@ -17,11 +18,14 @@ def _band_rms(
     mask = (frequencies >= low_hz) & (frequencies < high_hz)
     if np.count_nonzero(mask) < 2:
         return 0.0
-    power = float(np.trapz(psd[mask], frequencies[mask]))
+    power = float(trapezoid(psd[mask], frequencies[mask]))
     return float(np.sqrt(max(power, 0.0)))
 
 
-def extract_features(signal: np.ndarray, sample_rate_hz: float) -> tuple[dict[str, float], np.ndarray, np.ndarray]:
+def extract_features(
+    signal: np.ndarray,
+    sample_rate_hz: float,
+) -> tuple[dict[str, float], np.ndarray, np.ndarray, np.ndarray]:
     """Calculate vibration indicators and return the PSD used for the spectrum.
 
     Amplitude values retain the source file's units. The signal mean is removed
@@ -43,8 +47,11 @@ def extract_features(signal: np.ndarray, sample_rate_hz: float) -> tuple[dict[st
     peak = float(np.max(np.abs(centered)))
     peak_to_peak = float(np.ptp(centered))
     crest_factor = float(peak / rms) if rms > np.finfo(float).eps else 0.0
-
-    kurt = float(kurtosis(centered, fisher=False, bias=False)) if rms > np.finfo(float).eps else float("nan")
+    kurt = (
+        float(kurtosis(centered, fisher=False, bias=False))
+        if rms > np.finfo(float).eps
+        else float("nan")
+    )
 
     frequencies, psd = welch(
         centered,
