@@ -11,6 +11,9 @@ import numpy as np
 
 
 _TIMESTAMP_PATTERN = re.compile(r"(\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\.\d{2})")
+_IMS_TIMESTAMP_FILENAME_PATTERN = re.compile(
+    r"\d{4}\.\d{2}\.\d{2}\.\d{2}\.\d{2}\.\d{2}"
+)
 
 
 @dataclass(frozen=True)
@@ -24,10 +27,10 @@ class Measurement:
 
 
 def discover_measurements(input_dir: Path) -> list[Path]:
-    """Return supported measurement files in deterministic name order.
+    """Return supported files, including timestamp-only NASA IMS filenames.
 
-    Extensionless files are included because NASA IMS files commonly have
-    timestamp-only filenames.
+    pathlib treats the trailing .24 in a name such as
+    2003.10.22.12.06.24 as a suffix, so IMS names are recognized explicitly.
     """
     if not input_dir.exists():
         raise FileNotFoundError(f"Input directory does not exist: {input_dir}")
@@ -40,7 +43,11 @@ def discover_measurements(input_dir: Path) -> list[Path]:
         for path in input_dir.iterdir()
         if path.is_file()
         and not path.name.startswith(".")
-        and (path.suffix.lower() in supported or path.suffix == "")
+        and (
+            path.suffix.lower() in supported
+            or path.suffix == ""
+            or _IMS_TIMESTAMP_FILENAME_PATTERN.fullmatch(path.name) is not None
+        )
     ]
     return sorted(paths, key=lambda item: item.name)
 
