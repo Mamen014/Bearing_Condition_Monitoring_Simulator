@@ -41,9 +41,9 @@ The accompanying dataset documentation describes three run-to-failure experiment
 | Set 2 | 984 | 4 | Bearing 1: CH1; Bearing 2: CH2; Bearing 3: CH3; Bearing 4: CH4 | Bearing 1 outer race |
 | Set 3 | 4,448 | 4 | Bearing 1: CH1; Bearing 2: CH2; Bearing 3: CH3; Bearing 4: CH4 | Bearing 3 outer race |
 
-Channel labels in this table are **one-based**. The command-line \`--channel-index\` override is **zero-based**.
+Channel labels in this table are **one-based**. The command-line `--channel-index` override is **zero-based**.
 
-**Set 3 archive naming note:** Some distributions place the third experiment's files inside a directory named \`4th_test\`, commonly under \`3rd_test/4th_test/txt\`. This is an archive-layout quirk, not a fourth experiment. The loader searches recursively and the dataset profile treats \`4th_test\` as Set 3 when no Set 1 or Set 2 directory is selected.
+**Set 3 archive naming note:** Some distributions place the third experiment's files inside a directory named `4th_test`, commonly under `3rd_test/4th_test/txt`. This is an archive-layout quirk, not a fourth experiment. The loader searches recursively and the dataset profile treats `4th_test` as Set 3 when no Set 1 or Set 2 directory is selected.
 
 ### Dataset citation
 
@@ -51,11 +51,11 @@ Use the following dataset citation when documenting results that rely on the IMS
 
 > J. Lee, H. Qiu, G. Yu, J. Lin, and Rexnord Technical Services (2007). “Bearing Data Set.” NASA Prognostics Data Repository, NASA Ames Research Center, Moffett Field, CA. Dataset provided by the Center for Intelligent Maintenance Systems, University of Cincinnati.
 
-The NASA Open Data record lists a U.S. Government Works license for the dataset record. That dataset statement does not assign a software license to this repository. This repository currently has no separate project-level \`LICENSE\` file.
+The NASA Open Data record lists a U.S. Government Works license for the dataset record. That dataset statement does not assign a software license to this repository. This repository currently has no separate project-level `LICENSE` file.
 
 ## Repository structure
 
-\`\`\`text
+```text
 Predictive_Maintenance_Simulator/
 ├── .github/
 │   └── workflows/
@@ -81,11 +81,11 @@ Predictive_Maintenance_Simulator/
 ├── pyproject.toml                    # Pytest configuration
 ├── requirements.txt
 └── README.md
-\`\`\`
+```
 
 The following directories are created locally and intentionally excluded from Git:
 
-\`\`\`text
+```text
 data/                                 # Downloaded NASA data and generated demo data
 └── IMS/
     ├── 1st_test/
@@ -99,11 +99,11 @@ runtime/                              # ETL outputs; use one directory per run/p
 │   └── waveform_*.csv                # Immutable, versioned waveform snapshots
 └── spectra/
     └── spectrum_*.csv                # Immutable, versioned PSD snapshots
-\`\`\`
+```
 
 ## Processing architecture
 
-\`\`\`text
+```text
 Vibration measurement files
           │
           ▼
@@ -132,7 +132,7 @@ STREAMLIT DASHBOARD
   • RMS trend
   • Time waveform
   • Frequency spectrum
-\`\`\`
+```
 
 ### Extracted indicators
 
@@ -155,11 +155,11 @@ The frequency bands are configurable starting indicators, not bearing fault-freq
 
 ### Output and reliability behavior
 
-- \`features.csv\` is append-only and stores the relative paths to the waveform and spectrum belonging to each measurement.
+- `features.csv` is append-only and stores the relative paths to the waveform and spectrum belonging to each measurement.
 - Waveform and spectrum files use unique measurement-index names. The ETL does not replace a shared "latest" CSV while the dashboard is reading it.
 - A feature record is appended only after its waveform and spectrum snapshots have been written successfully.
-- The most recent 64 waveform and spectrum snapshots are retained on a best-effort basis. Feature history remains in \`features.csv\`; older chart snapshots may be pruned.
-- Rejected inputs are recorded in \`rejected_measurements.csv\` with the source path and error.
+- The most recent 64 waveform and spectrum snapshots are retained on a best-effort basis. Feature history remains in `features.csv`; older chart snapshots may be pruned.
+- Rejected inputs are recorded in `rejected_measurements.csv` with the source path and error.
 - A repeated run skips source files already recorded for the same configuration.
 - A runtime directory is tied to its dataset set, bearing, channel, sampling rate and asset. Use a separate output directory for another configuration.
 
@@ -169,21 +169,21 @@ Python 3.10 or newer is recommended.
 
 ### Windows PowerShell
 
-\`\`\`powershell
+```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-\`\`\`
+```
 
 ### macOS / Linux
 
-\`\`\`bash
+```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-\`\`\`
+```
 
 ## Quick start with synthetic data
 
@@ -191,13 +191,13 @@ A synthetic generator is provided so the application can be tested without downl
 
 Generate 100 demonstration measurement windows:
 
-\`\`\`bash
+```bash
 python scripts/generate_demo_data.py
-\`\`\`
+```
 
 Run the synthetic ETL replay:
 
-\`\`\`bash
+```bash
 python scripts/run_pipeline.py \
   --input-dir data/demo \
   --dataset-set 1 \
@@ -206,17 +206,17 @@ python scripts/run_pipeline.py \
   --reset \
   --replay \
   --delay 0.05
-\`\`\`
+```
 
 Open a second terminal and launch the dashboard:
 
-\`\`\`bash
+```bash
 streamlit run app/dashboard.py -- --runtime-dir runtime/demo_bearing3
-\`\`\`
+```
 
 ## Run the NASA IMS experiments
 
-The CLI automatically detects the experiment from a directory component named \`1st_test\`, \`2nd_test\`, \`3rd_test\` or \`4th_test\`. Use \`--dataset-set\` explicitly when the extracted folder name is ambiguous or has been renamed.
+The CLI automatically detects the experiment from a directory component named `1st_test`, `2nd_test`, `3rd_test` or `4th_test`. Use `--dataset-set` explicitly when the extracted folder name is ambiguous or has been renamed.
 
 The default profile is Bearing 3, Sensor 1.
 
@@ -224,77 +224,77 @@ The default profile is Bearing 3, Sensor 1.
 
 Bearing 3, Sensor 1 (CH5):
 
-\`\`\`powershell
-python scripts/run_pipeline.py \`
-  --input-dir data/IMS/1st_test \`
-  --dataset-set 1 \`
-  --bearing-number 3 \`
-  --sensor-slot 1 \`
-  --output-dir runtime/ims_set1_bearing3_sensor1 \`
+```powershell
+python scripts/run_pipeline.py `
+  --input-dir data/IMS/1st_test `
+  --dataset-set 1 `
+  --bearing-number 3 `
+  --sensor-slot 1 `
+  --output-dir runtime/ims_set1_bearing3_sensor1 `
   --reset --replay --delay 0.2
-\`\`\`
+```
 
-Bearing 3, Sensor 2 (CH6): change \`--sensor-slot 1\` to \`--sensor-slot 2\` and use a different output directory.
+Bearing 3, Sensor 2 (CH6): change `--sensor-slot 1` to `--sensor-slot 2` and use a different output directory.
 
 ### Set 2 — one channel per bearing
 
 Bearing 1 (CH1), the documented failing bearing for Set 2:
 
-\`\`\`powershell
-python scripts/run_pipeline.py \`
-  --input-dir data/IMS/2nd_test \`
-  --dataset-set 2 \`
-  --bearing-number 1 \`
-  --output-dir runtime/ims_set2_bearing1 \`
+```powershell
+python scripts/run_pipeline.py `
+  --input-dir data/IMS/2nd_test `
+  --dataset-set 2 `
+  --bearing-number 1 `
+  --output-dir runtime/ims_set2_bearing1 `
   --reset --replay --delay 0.2
-\`\`\`
+```
 
-For Bearing 3, use \`--bearing-number 3\`; its mapped channel is CH3.
+For Bearing 3, use `--bearing-number 3`; its mapped channel is CH3.
 
 ### Set 3 — one channel per bearing
 
-If the files are under \`data/IMS/3rd_test/4th_test/txt\`, pass that folder:
+If the files are under `data/IMS/3rd_test/4th_test/txt`, pass that folder:
 
-\`\`\`powershell
-python scripts/run_pipeline.py \`
-  --input-dir data/IMS/3rd_test/4th_test/txt \`
-  --dataset-set 3 \`
-  --bearing-number 3 \`
-  --output-dir runtime/ims_set3_bearing3 \`
+```powershell
+python scripts/run_pipeline.py `
+  --input-dir data/IMS/3rd_test/4th_test/txt `
+  --dataset-set 3 `
+  --bearing-number 3 `
+  --output-dir runtime/ims_set3_bearing3 `
   --reset --replay --delay 0.2
-\`\`\`
+```
 
-Alternatively, pass the \`data/IMS/3rd_test\` parent directory. Recursive discovery searches below it.
+Alternatively, pass the `data/IMS/3rd_test` parent directory. Recursive discovery searches below it.
 
 ### CLI options
 
 | Argument | Default | Description |
 |---|---|---|
-| \`--input-dir\` | \`data/IMS/1st_test\` | Directory containing measurement files |
-| \`--output-dir\` | \`runtime\` | Output directory for one dataset/bearing profile |
-| \`--dataset-set\` | \`auto\` | Experiment 1, 2 or 3; \`auto\` detects from the path |
-| \`--bearing-number\` | \`3\` | Bearing 1–4 |
-| \`--sensor-slot\` | \`1\` | Sensor 1 or 2; sensor 2 applies only to Set 1 |
-| \`--channel-index\` | mapped | Optional zero-based channel override |
-| \`--sample-rate\` | \`20000\` | Sampling frequency in samples per second |
-| \`--asset-id\` | \`IMS-Test-Rig\` | Asset identifier recorded in feature history |
-| \`--bearing-id\` | mapped | Optional bearing label override |
-| \`--max-files\` | all | Limit the number of files processed |
-| \`--replay\` | off | Wait between files to simulate streaming |
-| \`--delay\` | \`0.2\` | Replay delay in seconds |
-| \`--reset\` | off | Remove previous outputs before processing |
+| `--input-dir` | `data/IMS/1st_test` | Directory containing measurement files |
+| `--output-dir` | `runtime` | Output directory for one dataset/bearing profile |
+| `--dataset-set` | `auto` | Experiment 1, 2 or 3; `auto` detects from the path |
+| `--bearing-number` | `3` | Bearing 1–4 |
+| `--sensor-slot` | `1` | Sensor 1 or 2; sensor 2 applies only to Set 1 |
+| `--channel-index` | mapped | Optional zero-based channel override |
+| `--sample-rate` | `20000` | Sampling frequency in samples per second |
+| `--asset-id` | `IMS-Test-Rig` | Asset identifier recorded in feature history |
+| `--bearing-id` | mapped | Optional bearing label override |
+| `--max-files` | all | Limit the number of files processed |
+| `--replay` | off | Wait between files to simulate streaming |
+| `--delay` | `0.2` | Replay delay in seconds |
+| `--reset` | off | Remove previous outputs before processing |
 
 The profile validates the expected number of channels (8 for Set 1; 4 for Sets 2 and 3). A mismatch is rejected with a reason rather than silently selecting a different sensor.
 
-Use a distinct \`--output-dir\` for every dataset/bearing/sensor profile. The pipeline refuses to mix configurations in an existing feature-history file.
+Use a distinct `--output-dir` for every dataset/bearing/sensor profile. The pipeline refuses to mix configurations in an existing feature-history file.
 
 ## Dashboard
 
 Start the dashboard in a separate terminal and point it to the same runtime directory used by the ETL command:
 
-\`\`\`powershell
+```powershell
 streamlit run app/dashboard.py -- --runtime-dir runtime/ims_set1_bearing3_sensor1
-\`\`\`
+```
 
 Dashboard behavior:
 
@@ -321,9 +321,9 @@ These are relative demonstration thresholds, not ISO 20816 severity limits, OEM 
 
 Run the test suite locally:
 
-\`\`\`bash
+```bash
 python -m pytest -q
-\`\`\`
+```
 
 GitHub Actions runs:
 
