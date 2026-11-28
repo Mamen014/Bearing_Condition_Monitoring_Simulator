@@ -110,3 +110,35 @@ def test_pipeline_prevents_mixing_dataset_configurations(tmp_path):
             dataset_set=1,
             sample_rate_hz=1_000,
         )
+
+
+
+def test_pipeline_recursively_processes_nested_archive_files_and_skips_them(tmp_path):
+    input_dir = tmp_path / "3rd_test"
+    nested_dir = input_dir / "4th_test" / "txt"
+    nested_dir.mkdir(parents=True)
+    _write_signal(nested_dir / "2004.03.04.09.27.46.txt")
+
+    first = run_pipeline(
+        input_dir,
+        tmp_path / "runtime",
+        channel_index=0,
+        expected_channels=2,
+        dataset_set=3,
+        sample_rate_hz=1_000,
+        reset=True,
+    )
+    second = run_pipeline(
+        input_dir,
+        tmp_path / "runtime",
+        channel_index=0,
+        expected_channels=2,
+        dataset_set=3,
+        sample_rate_hz=1_000,
+    )
+
+    features = pd.read_csv(tmp_path / "runtime" / "features.csv")
+    assert first["processed"] == 1
+    assert second["processed"] == 0
+    assert second["skipped"] == 1
+    assert features.loc[0, "source_file"] == "4th_test/txt/2004.03.04.09.27.46.txt"
