@@ -18,14 +18,20 @@ def test_loads_selected_channel_from_whitespace_matrix(tmp_path: Path):
     assert measurement.timestamp == "2003-10-22 12:06:24"
 
 
-def test_discovers_extensionless_and_csv_files(tmp_path: Path):
+def test_discovers_ims_timestamp_names_and_standard_files(tmp_path: Path):
     (tmp_path / "b_measurement").write_text("1 2\n3 4\n")
     (tmp_path / "a_measurement.csv").write_text("1,2\n3,4\n")
+    (tmp_path / "2003.10.22.12.06.24").write_text("1 2\n3 4\n")
+    (tmp_path / "not_a_measurement.24").write_text("ignored")
     (tmp_path / ".hidden").write_text("ignored")
 
     paths = discover_measurements(tmp_path)
 
-    assert [path.name for path in paths] == ["a_measurement.csv", "b_measurement"]
+    assert [path.name for path in paths] == [
+        "2003.10.22.12.06.24",
+        "a_measurement.csv",
+        "b_measurement",
+    ]
 
 
 def test_rejects_missing_channel(tmp_path: Path):
